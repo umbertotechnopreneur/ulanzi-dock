@@ -31,6 +31,8 @@ Rust target triple matching the selected Label and its source-build output direc
 Supported platform label used in filenames and archive-format selection.
 .PARAMETER Tag
 Version label used in the output archive name; this does not create a Git tag.
+.PARAMETER Profile
+Cargo output profile. Defaults to release.
 #>
 
 [CmdletBinding()]
@@ -39,7 +41,9 @@ param(
     [ValidateSet('windows-x64', 'windows-arm64', 'linux-x64', 'macos-arm64')]
     [string]$Label,
     [ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$')]
-    [string]$Tag
+    [string]$Tag,
+    [ValidateSet('debug', 'release')]
+    [string]$Profile = 'release'
 )
 
 if ($PSBoundParameters.Count -eq 0) {
@@ -65,10 +69,10 @@ if (Test-Path -LiteralPath $package) { throw "Refusing to reuse a package direct
 New-Item -ItemType Directory -Path "$package/docs/licenses", "$package/assets/fonts" -Force | Out-Null
 $isWindowsPackage = $Label.StartsWith('windows-')
 $extension = if ($isWindowsPackage) { '.exe' } else { '' }
-$binary = Join-Path $root "target/$Target/release/ulanzi-dock-vibeware$extension"
+$binary = Join-Path $root "target/$Target/$Profile/ulanzi-dock-vibeware$extension"
 Copy-Item -LiteralPath $binary -Destination $package
 if ($isWindowsPackage) {
-    Copy-Item -LiteralPath (Join-Path $root "target/$Target/release/ulanzi-dock-launcher.exe") -Destination $package
+    Copy-Item -LiteralPath (Join-Path $root "target/$Target/$Profile/ulanzi-dock-launcher.exe") -Destination $package
 }
 Copy-Item -LiteralPath (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'docs/ARTWORK.md'), (Join-Path $root 'docs/THIRD-PARTY.md'), (Join-Path $root 'docs/RELEASING.md'), (Join-Path $root 'docs/INSTALLATION.md'), (Join-Path $root 'docs/PLATFORMS.md'), (Join-Path $root 'docs/README.md'), (Join-Path $root 'docs/BRANDING.md'), (Join-Path $root 'docs/DEVELOPMENT.md'), (Join-Path $root 'docs/ulanzi-dock-vibeware-guide-v2.pdf'), (Join-Path $root 'docs/obs-creator-quick-start.pdf') -Destination "$package/docs"

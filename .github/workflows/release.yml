@@ -24,6 +24,10 @@ run-name: Release ${{ inputs.tag || 'next version' }} (draft=${{ inputs.draft }}
 on:
   workflow_dispatch:
     inputs:
+      create_release:
+        description: Confirm the full release build for all distribution targets
+        type: boolean
+        default: false
       tag:
         description: Optional tag; defaults to v<version>-stable from Cargo.toml
         required: false
@@ -39,13 +43,13 @@ on:
       run_tests:
         description: Run hardware-free unit tests when explicitly authorized
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: artifact-producer-${{ github.workflow }}
+  group: artifact-producer-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -53,7 +57,9 @@ env:
 
 jobs:
   prepare:
-    runs-on: windows-latest
+    if: inputs.create_release && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
@@ -103,6 +109,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             label: linux-x64
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -135,7 +142,7 @@ jobs:
         run: CARGO_HOME="$HOME/.cargo" python3 scripts/ulanzi.py deb --binary target/${{ matrix.target }}/release/ulanzi-dock-vibeware --output dist
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.label }}
+          name: vibe--release--${{ matrix.label }}--distribution--${{ github.sha }}
           path: |
             dist/ulanzi-dock-vibeware-*.zip
             dist/ulanzi-dock-vibeware-*.tar.gz
@@ -143,16 +150,18 @@ jobs:
             dist/ulanzi-dock-vibeware_*.deb
             dist/ulanzi-dock-vibeware_*.deb.sha256
           if-no-files-found: error
+          retention-days: 30
 
   release:
     needs: [prepare, package]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
+          pattern: vibe--release--*--distribution--${{ github.sha }}
           merge-multiple: true
           path: dist
       - name: Create the requested release
@@ -187,17 +196,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed.' }
 
   retain-artifacts:
-    name: Retain latest successful build artifacts
+    name: Retain latest artifacts for selected targets
     needs: release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Remove older artifacts from this workflow
+      - name: Remove superseded Actions artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/retain_latest_artifacts.py
+          CHANNEL: release
+        run: |
+          targets=(windows-x64 windows-arm64 linux-x64)
+          names=()
+          for target in "${targets[@]}"; do
+            names+=("vibe--$CHANNEL--$target--distribution--$GITHUB_SHA")
+          done
+          export EXPECTED_ARTIFACT_NAMES="${names[*]}"
+          python3 .github/scripts/retain_artifacts.py

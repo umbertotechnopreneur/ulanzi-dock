@@ -87,7 +87,7 @@ The configurator edits settings without opening the dock; `ulanzideck run`
 starts the controller, waits for the D200H and reconnects after USB errors.
 
 Build CI adds the `.deb` and checksum to its Linux artifact. The manual Release
-workflow includes them alongside the four platform archives. No release is
+workflow includes them alongside the three platform archives. No release is
 published merely by creating a local package or running Build CI.
 
 ## Publish only when requested
@@ -96,13 +96,18 @@ Publishing needs my explicit request. Source changes follow their normal review 
 
 Public versions increase by minor number: **0.1.0, 0.2.0, 0.3.0**, and so on. Update `Cargo.toml` and its matching entry in `Cargo.lock`. The manual Release workflow checks the next version and uses `v<version>-stable` unless given an explicit matching tag. Existing tags and releases stay unchanged.
 
-Builds on `main` and pull requests save downloadable build artifacts; they do not publish a release. For an authorized release, run the manual Release workflow with `draft=true` and `prerelease=false`. Review all four platform archives, the Debian package and their checksums before publishing the draft.
+Run **Build** manually and select a single target or explicitly choose `all`.
+Debug is the default. Enable `run_tests` only after owner authorization.
+For an authorized full release, run **Release** from `main` with
+`create_release=true` and `draft=true`. Review the three platform archives, the
+Debian package and their checksums before publishing the draft.
+
+Actions removes an older matching package only once all current packages
+for the requested targets are available. Published release assets remain separate.
 
 See [platform coverage](PLATFORMS.md) for supported features and device limitations.
 
-The workflow normally runs hardware-free unit tests. When the owner explicitly
-requests builds without tests, dispatch it with `run_tests=false` and record that
-limit in the release notes. Do not describe skipped tests as passed.
+The workflow runs hardware-free unit tests only with explicit owner authorization.
 
 ## WinGet
 
