@@ -22,7 +22,7 @@
 .SYNOPSIS
 Build Windows x64 or ARM64 MSIX packages from current source.
 .DESCRIPTION
-Local packages use the existing trusted signing certificate. -StoreConfig embeds
+Local packages use the official personal Certum certificate. -StoreConfig embeds
 licensing configuration from an external JSON file and produces an unsigned Store
 submission package. This script does not submit or publish to Partner Center.
 Cargo uses the locked dependencies already available on this machine.
@@ -40,8 +40,8 @@ settings generator from the same source; the target executable is never run.
 .PARAMETER PackageVersion
 Optional four-part MSIX version, independent of the source crate version. Store
 versions require a nonzero major and a final zero (for example 1.0.0.0).
-.PARAMETER PublisherSubject
-Certificate subject for a local package. StoreConfig supplies the Store publisher.
+.PARAMETER CertificateThumbprint
+Thumbprint of the official personal Certum certificate available to SimplySign.
 .PARAMETER Install
 Install the locally signed package, closing the existing app when needed.
 .PARAMETER KeepStaging
@@ -65,7 +65,8 @@ param(
     [string] $Configuration = 'Release',
     [ValidateSet('x64', 'arm64')]
     [string] $Architecture = 'x64',
-    [string] $PublisherSubject = 'CN=umber',
+    [string] $PublisherSubject,
+    [string] $CertificateThumbprint = $env:WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT,
     [string] $StoreConfig,
     [string] $PackageVersion,
     [switch] $SignStoreTestPackage
@@ -303,6 +304,28 @@ $cargo = Get-Command cargo -ErrorAction Stop
 $targetTriple = if ($Architecture -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
 $makeAppx = Get-WindowsSdkTool 'makeappx.exe'
 $signTool = if (!$StoreConfig -or $SignStoreTestPackage) { Get-WindowsSdkTool 'signtool.exe' }
+$signLocalExecutables = $env:GITHUB_ACTIONS -ne 'true' -or !$StoreConfig -or $SignStoreTestPackage
+$certificate = $null
+if ($signLocalExecutables) {
+    if ($CertificateThumbprint -notmatch '\A[0-9a-fA-F]{40}\z') {
+        throw 'Provide the official Certum thumbprint with -CertificateThumbprint or WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT.'
+    }
+    $certificate = Get-Item -LiteralPath "Cert:/CurrentUser/My/$CertificateThumbprint" -ErrorAction SilentlyContinue
+    if (-not $certificate -or -not $certificate.HasPrivateKey -or
+        $certificate.Issuer -notmatch 'Certum' -or $certificate.Subject -notmatch 'Open Source Developer Umberto Giacobbi' -or
+        (Get-Date) -lt $certificate.NotBefore -or (Get-Date) -gt $certificate.NotAfter) {
+        throw 'Connect SimplySign with the valid official personal Certum certificate.'
+    }
+    if ($StoreConfig -and $SignStoreTestPackage -and $PublisherSubject -cne $certificate.Subject) {
+        throw 'The official certificate subject does not match the Store publisher. The Store identity was preserved.'
+    }
+    if (-not $StoreConfig) {
+        if ($PublisherSubject -and $PublisherSubject -cne $certificate.Subject) {
+            throw 'The requested package publisher does not match the official Certum certificate.'
+        }
+        $PublisherSubject = $certificate.Subject
+    }
+}
 $cargoToml = Join-Path $root 'Cargo.toml'
 $versionMatch = Select-String -LiteralPath $cargoToml -Pattern '^version\s*=\s*"(?<version>[0-9]+\.[0-9]+\.[0-9]+)"' | Select-Object -First 1
 if ($null -eq $versionMatch) {
@@ -382,6 +405,16 @@ try {
 
     $buildOutput = Join-Path $buildDir "$targetTriple/$($Configuration.ToLowerInvariant())"
     $seedOutput = Join-Path $buildDir "$hostTriple/$($Configuration.ToLowerInvariant())"
+    if ($signLocalExecutables) {
+        $builtExecutables = @(
+            foreach ($directory in @($buildOutput, $seedOutput) | Select-Object -Unique) {
+                foreach ($binary in 'ulanzi-dock-vibeware.exe', 'ulanzi-dock-launcher.exe') {
+                    Join-Path $directory $binary
+                }
+            }
+        )
+        & (Join-Path $PSScriptRoot 'packaging/Sign-WindowsReleaseFiles.ps1') -Path $builtExecutables -ExpectedThumbprint $CertificateThumbprint
+    }
     foreach ($binary in 'ulanzi-dock-vibeware.exe', 'ulanzi-dock-launcher.exe') {
         $source = Join-Path $buildOutput $binary
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
@@ -466,24 +499,13 @@ try {
         return
     }
 
-    $certificate = Get-ChildItem -Path Cert:\CurrentUser\My |
-        Where-Object { $_.Subject -eq $PublisherSubject -and $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date).AddDays(30) } |
-        Sort-Object NotAfter -Descending |
-        Select-Object -First 1
-    if ($null -eq $certificate) {
-        throw "A usable signing certificate for $PublisherSubject is unavailable in Cert:\CurrentUser\My."
-    }
-    $trustedRoot = "Cert:\CurrentUser\Root\$($certificate.Thumbprint)"
-    if (-not (Test-Path -LiteralPath $trustedRoot)) {
-        throw "The signing certificate for $PublisherSubject is not trusted in Cert:\CurrentUser\Root."
-    }
     Export-Certificate -Cert "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -FilePath $pendingCertificate | Out-Null
-    & $signTool sign /fd SHA256 /sha1 $certificate.Thumbprint /s My $pendingPackage
+    & $signTool sign /fd SHA256 /sha1 $certificate.Thumbprint /s My /tr http://time.certum.pl /td SHA256 $pendingPackage
     if ($LASTEXITCODE -ne 0) { throw "SignTool signing failed with exit code $LASTEXITCODE." }
-    # Assert the signing identity. The package must use the current user's
-    # pre-trusted local certificate; no certificate-store mutation occurs here.
+    # Preserve Store identity and verify the exact official signer and timestamp.
     $signature = Get-AuthenticodeSignature -FilePath $pendingPackage
-    if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint) {
+    if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate -or
+        $signature.SignerCertificate.Thumbprint -ne $certificate.Thumbprint -or -not $signature.TimeStamperCertificate) {
         throw 'The MSIX signer does not match the local UlanziDeck certificate.'
     }
     [IO.File]::Move($pendingPackage, $output)

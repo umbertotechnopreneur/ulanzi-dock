@@ -1,5 +1,6 @@
 <!-- Copyright (c) 2026 Umberto Giacobbi | MIT License: see LICENSE -->
 
+
 # Packages and releases
 
 This guide is for preparing downloads. For everyday use, start with [installation](INSTALLATION.md).
@@ -8,23 +9,22 @@ This guide is for preparing downloads. For everyday use, start with [installatio
 
 | Platform | Download |
 | --- | --- |
-| Windows x64 and ARM64 | ZIP with the controller and Windows sign-in launcher. |
+| Windows x64 and ARM64 | Portable ZIP and per-user MSI, both with the controller and Windows sign-in launcher. |
 | Linux x64 | tar.gz and a Debian `.deb` installer, built on Ubuntu 24.04 in CI. |
-| macOS Apple Silicon | tar.gz built on macOS 15. No Intel package. |
 
-See [platform coverage](PLATFORMS.md) for features and runtime limits. Windows also has a separate [local MSIX installer](INSTALLATION.md#build-your-own-installer) for x64 and ARM64.
+See [platform coverage](PLATFORMS.md) for features and runtime limits.
 
 Archives include the README, guides, presets, artwork credits, MIT license, Slint and font licenses, and dependency notices. Python collects notices from already restored Cargo packages. Missing dependencies must be obtained and scanned before packaging; the notice tool does not download them.
 
-## Make an archive
+## Make the packages
 
 Build the current source for the intended target first. The packaging script reads `target/<target>/release/`; it does not rebuild or use an installed copy. For example, after an authorized Windows x64 target build:
 
 ```powershell
-pwsh -NoProfile -File scripts/ulanzi.ps1 -Command package -Target x86_64-pc-windows-msvc -Label windows-x64 -Tag v0.2.0-stable
+pwsh -NoProfile -File scripts/ulanzi.ps1 -Command package -Target x86_64-pc-windows-msvc -Label windows-x64 -Tag v0.4.0-stable
 ```
 
-Use the intended version and matching platform. Packages go in `dist/`. The script refuses to overwrite an archive or reuse its package folder. It also writes a SHA-256 checksum, which lets someone check that a download arrived unchanged. Unix packages use tar.gz to keep executable permissions.
+Use the intended version and matching platform. Packages go in `artifacts/`, with one SHA-256 checksum per file. A successful package run removes superseded files for the same platform, architecture and channel after all replacements are ready. An unqualified tag and a `stable` tag share a channel. Labels such as `beta.1` and `beta.2` share the `beta` channel. Windows packaging uses WiX 5.0.2 and signs local executables and the MSI with Umberto Giacobbi's official personal Certum certificate. Supply its thumbprint using `-CertificateThumbprint` or `WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT` and connect SimplySign. Store identity remains separate. Public CI may stage unsigned candidates. Unix archives use tar.gz to keep executable permissions.
 
 ## Make a Debian package
 
@@ -35,14 +35,16 @@ python3 scripts/ulanzi.py build
 python3 scripts/ulanzi.py deb
 ```
 
-The package and its checksum go to `~/.cache/ulanzideck/dist` by default
-(or `$XDG_CACHE_HOME/ulanzideck/dist`). Build material remains on the selected
-portable cache disk. The command never installs the package or starts the app.
-Existing output names are preserved. Use `--output` to select another destination
-and `--binary` to select the native executable you just built from this checkout.
+The package and its checksum go to `artifacts/` in this checkout by default.
+Build material remains on the selected portable cache disk. The command never
+installs the package or starts the app. After publishing the new package and
+checksum, it removes superseded Debian packages for the same architecture and
+channel from the selected output directory. A package already present under the
+same name is preserved. Use `--output` to select another destination and `--binary`
+to select the native executable you just built from this checkout.
 
 ```sh
-python3 scripts/ulanzi.py deb --binary target/x86_64-unknown-linux-gnu/release/ulanzi-dock-vibeware --output dist
+python3 scripts/ulanzi.py deb --binary target/x86_64-unknown-linux-gnu/release/ulanzi-dock-vibeware --output artifacts
 ```
 
 Install `dpkg-dev` before packaging. The package carries
@@ -94,7 +96,7 @@ published merely by creating a local package or running Build CI.
 
 Publishing needs my explicit request. Source changes follow their normal review process. Documentation-only delivery follows `AGENTS.md`.
 
-Public versions increase by minor number: **0.1.0, 0.2.0, 0.3.0**, and so on. Update `Cargo.toml` and its matching entry in `Cargo.lock`. The manual Release workflow checks the next version and uses `v<version>-stable` unless given an explicit matching tag. Existing tags and releases stay unchanged.
+Public versions increase by minor number. Update `Cargo.toml` and its matching entry in `Cargo.lock`. The manual Release workflow checks the next version and uses `ulanzideck/v<version>-stable` unless given an explicit matching tag.
 
 Run **Build** manually and select a single target or explicitly choose `all`.
 Debug is the default. Enable `run_tests` only after owner authorization.
@@ -114,3 +116,4 @@ The workflow runs hardware-free unit tests only with explicit owner authorizatio
 `UmbertoGiacobbi.UlanziDeck` is a proposed package ID, not a confirmed listing. For an authorized submission, use the actual release links and checksums for the two Windows ZIPs. Set `InstallerType: zip`, `NestedInstallerType: portable`, executable `ulanzi-dock-vibeware.exe` and command alias `ulanzi-dock-vibeware`.
 
 Keep the launcher and notices beside the executable. Validate manifests with `winget validate --manifest <manifest-directory>` before submitting them to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). The install command becomes available only after acceptance and indexing. WinGet does not configure sign-in startup.
+

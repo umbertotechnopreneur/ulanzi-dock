@@ -20,14 +20,14 @@
 
 [package]
 name = "ulanzi-dock-vibeware"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 rust-version = "1.90"
 default-run = "ulanzi-dock-vibeware"
 authors = ["Umberto Giacobbi"]
 license = "MIT"
 description = "Standalone, cross-platform source controller for the Ulanzi D200H"
-repository = "https://github.com/umbertotechnopreneur/ulanzi-dock-vibeware"
+repository = "https://github.com/umbertotechnopreneur/VibeKit/tree/main/Apps/UlanziDeck"
 
 [features]
 store-licensing = ["dep:windows", "dep:windows-collections"]
@@ -38,6 +38,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.5", features = ["derive"] }
 ctrlc = "3.4"
 enigo = "0.6"
+flate2 = "1"
 fontdue = "0.9.4"
 hidapi = { version = "2.6", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -58,7 +59,7 @@ windows = { version = "=0.61.3", optional = true, features = ["Foundation", "Ser
 windows-collections = { version = "=0.2.0", optional = true }
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 raw-window-handle = "0.6"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 hidapi = { version = "2.6", default-features = false, features = ["linux-native-basic-udev"] }

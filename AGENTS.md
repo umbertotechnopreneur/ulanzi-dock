@@ -58,6 +58,7 @@ VBWR E -->
 - Themes stays last and offers the twelve themes other than the active one.
 - At brightness 0/100, disable the corresponding minus/plus key and show UNAVAILABLE.
 - Build inactive images with the existing renderer. Do not add separate disabled PNG sets.
+- Sign local Windows executables and installers with Umberto Giacobbi's official personal Certum certificate. Stop when the certificate or SimplySign key is unavailable. Keep Microsoft Store identity and signing separate.
 - With app detection on, use foreground executable names to select pages and disable inactive actions. Do not read window titles or global keyboard input.
 - Page checkboxes save each page's enabled flag without deleting shortcuts. With detection off, enabled pages work without inactive overlays or automatic switching.
 - Inject only configured shortcuts, after a D200H consumer-interface button release. Never capture global keyboard input.

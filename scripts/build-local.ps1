@@ -29,13 +29,16 @@ validated workspace paths. Cargo uses the locked dependencies already available 
 Explicitly allow stopping matching controller processes whose verified paths are in this workspace.
 .PARAMETER KeepBuildCache
 Retain the dedicated build directory between runs instead of removing it after the build.
+.PARAMETER CertificateThumbprint
+Thumbprint of the official personal Certum certificate available to SimplySign.
 #>
 
 # Build in a dedicated temporary directory, publish one stable EXE, then
 # remove this script's temporary output unless dependency caching is requested.
 param(
     [switch] $StopRunning,
-    [switch] $KeepBuildCache
+    [switch] $KeepBuildCache,
+    [string] $CertificateThumbprint = $env:WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT
 )
 
 if ($PSBoundParameters.Count -eq 0) {
@@ -46,6 +49,9 @@ if ($PSBoundParameters.Count -eq 0) {
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) {
     throw 'PowerShell 7 or newer is required.'
+}
+if ($CertificateThumbprint -notmatch '\A[0-9a-fA-F]{40}\z') {
+    throw 'Provide the official Certum thumbprint with -CertificateThumbprint or WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT.'
 }
 
 $project = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -187,6 +193,9 @@ try {
             [IO.File]::Copy($file.Stable, $file.Previous)
         }
     }
+    # Sign staged copies before replacing either previously working executable.
+    $signer = Join-Path $project 'scripts/packaging/Sign-WindowsReleaseFiles.ps1'
+    & $signer -Path @($executables | ForEach-Object { $_.Pending }) -ExpectedThumbprint $CertificateThumbprint
     # A failed or interrupted pair replacement is rolled back from both backups.
     [IO.File]::Open($pendingReplacement, 'CreateNew').Dispose()
     try {

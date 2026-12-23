@@ -21,8 +21,8 @@ VBWR E -->
 
 # UlanziDeck
 
-[![Build status](https://github.com/umbertotechnopreneur/ulanzi-dock-vibeware/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/umbertotechnopreneur/ulanzi-dock-vibeware/actions/workflows/build.yml)
-![Platform: Windows, Linux and macOS](https://img.shields.io/badge/platform-Windows_%C2%B7_Linux_%C2%B7_macOS-0078D4)
+[![UlanziDeck CI](https://github.com/umbertotechnopreneur/ulanzi-dock/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/umbertotechnopreneur/ulanzi-dock/actions/workflows/build.yml)
+![Platform: Windows and Linux](https://img.shields.io/badge/platform-Windows_%C2%B7_Linux-0078D4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA44F)](LICENSE)
 
 Your shortcuts, music and favourite apps, one button away.
@@ -67,9 +67,9 @@ The code is free to use, change and share under the [MIT License](LICENSE).
 
 ## Get it running
 
-Download a package for your system from [Releases](https://github.com/umbertotechnopreneur/ulanzi-dock-vibeware/releases). For a portable package, extract the whole archive into a writable folder. On Windows, open `ulanzi-dock-vibeware.exe`. Keep the launcher beside it for startup at sign-in.
+Find downloads in [project releases](https://github.com/umbertotechnopreneur/ulanzi-dock/releases). Choose the Windows MSI or portable ZIP matching your CPU (x64 or ARM64). Run the MSI to install for the current user, or extract the whole ZIP into a writable folder. On Windows, open `ulanzi-dock-vibeware.exe`. Keep the launcher beside it for startup at sign-in.
 
-On Debian and Ubuntu, install the `.deb` and open UlanziDeck from the application menu. From a portable Linux or macOS Apple Silicon archive, use `./ulanzi-dock-vibeware run`. See the [platform guide](docs/PLATFORMS.md) for the options on each system.
+On Debian and Ubuntu, install the `.deb` and open UlanziDeck from the application menu. From a portable Linux archive, use `./ulanzi-dock-vibeware run`. See the [platform guide](docs/PLATFORMS.md) for the options on each system.
 
 Linux source builds also offer `./ulanzi-dock-vibeware configure` to choose supported installed apps, including LibreOffice. Choosing an app keeps its current shortcuts; suggested Linux shortcuts are a separate choice. See [Linux application choices](docs/PLATFORMS.md#linux-application-choices). Linux support is in development.
 
@@ -117,7 +117,7 @@ On Windows, with the ten standard pages, the two bottom buttons in the index sho
 **APP DETECT ON/OFF** and **AUTO PAGE ON/OFF**. Press and release either button to change its setting.
 Changes are saved immediately. AUTO PAGE becomes available when app detection is
 on. Turning detection off keeps enabled pages available for manual use. These
-buttons show UNAVAILABLE on Linux and macOS, or when a command-line option locks
+buttons show UNAVAILABLE on Linux, or when a command-line option locks
 the setting for the current run.
 
 ### OBS recording page
@@ -136,16 +136,18 @@ I am planning a WinUI 3 app for editing keys, pages, apps, themes, presets and d
 
 ## Which hardware works?
 
-> [!IMPORTANT]
-> **Windows on ARM testers wanted — volunteer guinea pigs welcome! 🐹**
+> [!TIP]
+> **A different dock, a different computer? Pull up a chair. 🐹**
 >
-> This is my hobby project, built for my own **Ulanzi D200H on Windows x64**. If you can try the **Windows ARM64**, **Linux x64** or **macOS Apple Silicon** build, I'd love your help checking USB connection, button images and presses, page switching, brightness and shortcuts. I'll give you all the support I can.
+> My reference setup is an **Ulanzi D200H on Windows x64**. Windows ARM64 and Linux x64 testers can help with USB connection, button images, page switching, brightness and shortcuts. Some features still need checks even on my D200H.
 >
-> Own another Ulanzi model? You're welcome too. The controller currently detects the D200H specifically, so other models may need code changes before they can connect. You can [build the source](docs/DEVELOPMENT.md) and help me find out what needs changing.
+> The controller detects the D200H specifically. Other models may need code changes before they connect. **macOS is unsupported** because I have no Mac for development or testing; a contributor willing to maintain a Mac port is welcome.
 >
-> [Open an issue](https://github.com/umbertotechnopreneur/ulanzi-dock-vibeware/issues) and tell me your dock model, operating system, CPU architecture, and what worked or failed.
+> [Build the source](docs/DEVELOPMENT.md) and [share your setup](https://github.com/umbertotechnopreneur/ulanzi-dock/issues/new): dock model, operating system, CPU architecture, and what worked or failed.
 
 ## Credits
+
+If the controller terminates because of a panic, it tries to send a minimal crash report to Sentry. This is on by default; set `VIBEWARE_ERROR_REPORTING=off` to turn it off. The report omits the panic message and device data.
 
 Protocol references: [OpenActionMirrors D200](https://github.com/OpenActionMirrors/com.glmagalhaes.ulanzi.d200) and [independent D200 research](https://github.com/marcelobrake/ulanzi-linux/blob/main/docs/protocol.md). I wrote this as an independent MIT project. See [artwork notes](docs/ARTWORK.md) and [third-party licenses](docs/THIRD-PARTY.md).
 
@@ -157,24 +159,21 @@ Before I add a library or binary, I check its source and version and scan the do
 
 ---
 
-<p align="right">
-  <a href="https://umbertogiacobbi.biz/vibeware/manifesto">
-    <img src="assets/brand/vibeware-logo.png" alt="VibeWare floppy logo" width="160">
-  </a><br>
-  <strong>VibeWare</strong><br>
-  <em>Human intent, AI execution, and plenty of tokens</em>
-</p>
-
 ### This is VibeWare · [Manifesto](https://umbertogiacobbi.biz/vibeware/manifesto)
 
-This project participates in the **VibeWare initiative**, an open initiative for developers who build useful software with AI under human direction. VibeWare describes participation in the initiative; it is not the application's author or publisher.
-
-I am [Umberto Giacobbi](https://umbertogiacobbi.biz). I define this project's purpose, guide its implementation, and remain responsible for checking functionality, performance, and security. Each project keeps its own identity and license.
+I created UlanziDeck with AI assistance. I define its purpose, guide the implementation, and take responsibility for checking functionality, performance, and security. VibeWare is my initiative for building useful software openly with AI; I ask you to judge the result and the evidence behind it.
 
 To learn what VibeWare means and why I created it, read the [VibeWare manifesto](https://umbertogiacobbi.biz/vibeware/manifesto).
 
-[UlanziDeck on GitHub](https://github.com/umbertotechnopreneur/ulanzi-dock-vibeware) · [VibeWare on GitHub](https://github.com/umbertotechnopreneur/VibeWare) · [umbertogiacobbi.biz](https://umbertogiacobbi.biz)
+[UlanziDeck on GitHub](https://github.com/umbertotechnopreneur/ulanzi-dock) · [VibeWare on GitHub](https://github.com/umbertotechnopreneur/VibeWare) · [umbertogiacobbi.biz](https://umbertogiacobbi.biz)
 
 *You are welcome to explore, adapt and reuse the open-source VibeWare materials under the project license — my contribution to the developer community.*
 
 [Terms](https://umbertogiacobbi.biz/terms/) · [Privacy](https://umbertogiacobbi.biz/privacy/)
+
+<p align="right">
+  <a href="https://umbertogiacobbi.biz/vibeware/manifesto">
+    <img src="assets/brand/vibeware-logo.png" alt="VibeWare floppy logo — read the manifesto" width="160">
+  </a><br>
+  <em>Human intent, AI execution, and plenty of tokens</em>
+</p>

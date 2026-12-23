@@ -68,6 +68,7 @@ fn prepare_boot_pictures(directory: &Path) {
 
 // Errors: propagated to Cargo for UI compilation, generated artwork, or Windows resources.
 fn main() {
+    prepare_sentry_configuration();
     prepare_store_configuration();
     println!("cargo:rerun-if-changed=ui/dialogs.slint");
     println!("cargo:rerun-if-changed=assets/brand/ulanzi-dock-icon.png");
@@ -172,4 +173,65 @@ fn prepare_store_configuration() {
         generated,
     )
     .expect("generated Store configuration");
+}
+
+
+// Keep the destination out of source control and write it only into Cargo's local OUT_DIR.
+fn prepare_sentry_configuration() {
+    println!("cargo:rerun-if-env-changed=ULANZIDECK_SENTRY_DSN");
+    println!("cargo:rerun-if-env-changed=VIBEWARE_ERROR_REPORTING");
+    println!("cargo:rerun-if-env-changed=SENTRY_CONFIG_REVISION");
+    let disabled = env::var("VIBEWARE_ERROR_REPORTING").is_ok_and(|value| value.eq_ignore_ascii_case("off"));
+    let dsn = if disabled { String::new() } else {
+        env::var("ULANZIDECK_SENTRY_DSN").ok()
+            .filter(|value| !value.trim().is_empty())
+            .or_else(sentry_windows_credential)
+            .expect("Sentry build configuration is missing: configure the local UlanziDeck credential or ULANZIDECK_SENTRY_DSN; use VIBEWARE_ERROR_REPORTING=off only for an intentionally disabled build")
+    };
+    if !disabled {
+        let Some((key, address)) = dsn.strip_prefix("https://").and_then(|value| value.split_once('@')) else { panic!("Invalid Sentry build configuration") };
+        let Some((host, project)) = address.split_once('/') else { panic!("Invalid Sentry build configuration") };
+        let Some((organization, ingest)) = host.split_once(".ingest") else { panic!("Invalid Sentry build configuration") };
+        let Some(organization) = organization.strip_prefix('o') else { panic!("Invalid Sentry build configuration") };
+        let Some(region) = ingest.strip_suffix(".sentry.io") else { panic!("Invalid Sentry build configuration") };
+        assert!(key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit())
+            && !organization.is_empty() && organization.bytes().all(|b| b.is_ascii_digit())
+            && !project.is_empty() && project.bytes().all(|b| b.is_ascii_digit())
+            && (region.is_empty() || region.strip_prefix('.').is_some_and(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase()))),
+            "Invalid Sentry build configuration");
+    }
+    let path = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR is required")).join("sentry_config.rs");
+    fs::write(path, format!("const DEFAULT_DSN: &str = {dsn:?};\n")).expect("Could not write local Sentry build configuration");
+}
+
+#[cfg(not(windows))]
+fn sentry_windows_credential() -> Option<String> { None }
+
+#[cfg(windows)]
+fn sentry_windows_credential() -> Option<String> {
+    use std::{ffi::c_void, ptr};
+    #[repr(C)] struct FileTime { low: u32, high: u32 }
+    #[repr(C)] struct CredentialPrefix {
+        flags: u32, kind: u32, target: *mut u16, comment: *mut u16,
+        written: FileTime, size: u32, blob: *mut u8,
+    }
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn CredReadW(target: *const u16, kind: u32, flags: u32, credential: *mut *mut CredentialPrefix) -> i32;
+        fn CredFree(buffer: *mut c_void);
+    }
+    let target: Vec<u16> = "VibeWare/Production/Sentry/ulanzideck\0".encode_utf16().collect();
+    let mut pointer = ptr::null_mut();
+    unsafe {
+        if CredReadW(target.as_ptr(), 1, 0, &mut pointer) == 0 { return None; }
+        let entry = &*pointer;
+        let size = entry.size as usize;
+        let value = if entry.blob.is_null() || size == 0 || size > 512 || size % 2 != 0 { None } else {
+            let units: Vec<u16> = std::slice::from_raw_parts(entry.blob, size).chunks_exact(2)
+                .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]])).collect();
+            String::from_utf16(&units).ok().map(|value| value.trim_end_matches('\0').trim().to_owned())
+        };
+        CredFree(pointer.cast());
+        value.filter(|value| !value.is_empty())
+    }
 }

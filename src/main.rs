@@ -29,11 +29,13 @@ mod art;
 mod cli_pages;
 mod console;
 mod controller;
+mod error_reporting;
 #[cfg(all(test, target_os = "linux"))]
 mod offline_actions;
 mod dock;
 mod gui;
 mod licensing;
+mod memory_watchdog;
 #[cfg(target_os = "linux")]
 mod linux_apps;
 #[cfg(target_os = "linux")]
@@ -56,6 +58,7 @@ use ulanzi_dock_vibeware::paths;
     name = "ulanzi-dock-vibeware",
     version,
     disable_help_subcommand = true,
+    after_help = "  --lenna  Show the Lenna calibration image.",
     about = "Independent Ulanzi D200H controller participating in the VibeWare initiative"
 )]
 /// Parsed top-level command. Individual variants document their user-visible options.
@@ -69,7 +72,7 @@ struct Cli {
 enum Command {
     /// Show the command guide and examples.
     Help,
-    /// Show the product version and VibeWare identity.
+    /// Show the product name and version.
     Version,
     /// Show product and creator information.
     About {
@@ -123,7 +126,7 @@ enum Command {
     Render {
         #[arg(long, default_value = "settings.json")]
         config: PathBuf,
-        #[arg(long, default_value = "dist/artwork")]
+        #[arg(long, default_value = "artifacts/artwork")]
         output: PathBuf,
         /// Restrict the export to one theme.
         #[arg(long, value_enum)]
@@ -244,19 +247,54 @@ fn export_art(
 // Show errors before waiting for a key in a console created for this executable.
 // Commands invoked from an existing terminal retain their normal exit behavior.
 fn main() -> ExitCode {
+    error_reporting::install_panic_hook();
+    match std::panic::catch_unwind(run_main) {
+        Ok(code) => code,
+        Err(payload) => {
+            error_reporting::report_terminal_panic();
+            std::panic::resume_unwind(payload)
+        }
+    }
+}
+
+fn run_main() -> ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [arg] = args.as_slice() {
+        match arg.to_str() {
+            Some("--version" | "-V" | "version") => {
+                cli_pages::print_version();
+                return ExitCode::SUCCESS;
+            }
+            Some("--about" | "about") => {
+                cli_pages::print_about();
+                return ExitCode::SUCCESS;
+            }
+            _ => {}
+        }
+    }
+
     let standalone = console::owns_console();
     let launcher_error_dialog = cfg!(windows)
         && std::env::var_os("ULANZI_DOCK_ERROR_DIALOG").is_some_and(|value| value == "1");
     let control = Arc::new(tray::Control::new());
-    let result = execute(Arc::clone(&control)).and_then(|()| {
+    let _memory_watchdog = memory_watchdog::start(Arc::clone(&control)).inspect_err(|error| {
+        eprintln!("UlanziDeck could not start its memory watchdog: {error}");
+    });
+    let result = execute(Arc::clone(&control), &args).and_then(|()| {
         if control.restart_requested() {
             tray::restart_current_process()?;
         }
         Ok(())
     });
+    if control.memory_stop_requested() {
+        return ExitCode::from(137);
+    }
     let code = match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
+            if error.downcast_ref::<error_reporting::ControllerPanic>().is_some() {
+                error_reporting::report_terminal_panic();
+            }
             if let Some(error) = error.downcast_ref::<clap::Error>() {
                 if launcher_error_dialog && error.use_stderr() {
                     tray::show_error(&error.to_string());
@@ -285,28 +323,20 @@ fn main() -> ExitCode {
 
 // control: lifecycle state shared with the Windows tray while the controller runs.
 // Errors: command-specific validation, filesystem, HID, rendering, or tray failure.
-fn execute(control: Arc<tray::Control>) -> Result<()> {
+fn execute(control: Arc<tray::Control>, args: &[std::ffi::OsString]) -> Result<()> {
     tray::wait_for_restart_parent(&control)?;
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() == 1 {
         match args[0].to_str() {
             Some("--help" | "-h") => {
                 cli_pages::print_help(&Cli::command().render_long_help().to_string());
                 return Ok(());
             }
-            Some("--version" | "-V") => {
-                cli_pages::print_version();
-                return Ok(());
-            }
-            Some("--about") => {
-                cli_pages::print_about();
-                return Ok(());
-            }
+            Some("--lenna") => return cli_pages::print_lenna(),
             _ => {}
         }
     }
     let cli = if args.is_empty() {
-        cli_pages::print_about();
+        cli_pages::print_startup_about();
         let config = paths::default_settings()?;
         println!("\nStarting UlanziDeck.");
         #[cfg(target_os = "windows")]

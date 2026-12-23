@@ -20,11 +20,10 @@
 
 <#
 .SYNOPSIS
-Package a target already compiled from this checkout into a distribution archive.
+Package a target already compiled from this checkout into its distribution files.
 .DESCRIPTION
-Copies source-built binaries, documentation and local dependency notices into a fresh
-staging folder, then writes an archive and checksum. Does not compile, run tests, install,
-create a GitHub release or prove device behavior. Existing output names are preserved.
+Packages source-built binaries and dependency notices into a ZIP and per-user MSI on
+Windows, or a tar.gz on Linux. Does not compile the app, test it, install it or publish it.
 .PARAMETER Target
 Rust target triple matching the selected Label and its source-build output directory.
 .PARAMETER Label
@@ -33,17 +32,35 @@ Supported platform label used in filenames and archive-format selection.
 Version label used in the output archive name; this does not create a Git tag.
 .PARAMETER Profile
 Cargo output profile. Defaults to release.
+.PARAMETER WixPath
+Path to WiX 5.0.2, or the command name if it is on PATH. Required for Windows packages.
+.PARAMETER WixUiExtensionPath
+Path to an existing WiX UI extension. Avoids installing an extension during packaging.
+.PARAMETER SignerPath
+Optional signing script accepting -Path; its output must verify against the official Certum certificate.
+.PARAMETER CertificateThumbprint
+Thumbprint of the official personal Certum certificate available to SimplySign.
+.PARAMETER OutputDirectory
+Optional output directory, for staging a replacement before moving it into artifacts.
+.PARAMETER ItalianTransformScript
+Optional script that embeds the Italian installer transform before signing the MSI.
 #>
 
 [CmdletBinding()]
 param(
     [string]$Target,
-    [ValidateSet('windows-x64', 'windows-arm64', 'linux-x64', 'macos-arm64')]
+    [ValidateSet('windows-x64', 'windows-arm64', 'linux-x64')]
     [string]$Label,
     [ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$')]
     [string]$Tag,
     [ValidateSet('debug', 'release')]
-    [string]$Profile = 'release'
+    [string]$Profile = 'release',
+    [string]$WixPath = 'wix',
+    [string]$WixUiExtensionPath,
+    [string]$SignerPath,
+    [string]$CertificateThumbprint = $env:WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT,
+    [string]$OutputDirectory,
+    [string]$ItalianTransformScript
 )
 
 if ($PSBoundParameters.Count -eq 0) {
@@ -56,48 +73,182 @@ foreach ($name in 'Target', 'Label', 'Tag') {
 
 $ErrorActionPreference = 'Stop'
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$targetRoot = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR, $root) }
+    else { Join-Path $root 'target' }
 $targets = @{
-    'windows-x64' = 'x86_64-pc-windows-msvc'
+    'windows-x64' = @('x86_64-pc-windows-msvc', 'x86_64-pc-windows-gnu')
     'windows-arm64' = 'aarch64-pc-windows-msvc'
     'linux-x64' = 'x86_64-unknown-linux-gnu'
-    'macos-arm64' = 'aarch64-apple-darwin'
 }
-if ($Target -ne $targets[$Label]) { throw "Target $Target does not match platform $Label." }
-$package = Join-Path $root "dist/package-$Label"
-$archiveRoot = Join-Path $root 'dist'
-if (Test-Path -LiteralPath $package) { throw "Refusing to reuse a package directory: $package" }
-New-Item -ItemType Directory -Path "$package/docs/licenses", "$package/assets/fonts" -Force | Out-Null
+if ($Target -notin $targets[$Label]) { throw "Target $Target does not match platform $Label." }
 $isWindowsPackage = $Label.StartsWith('windows-')
-$extension = if ($isWindowsPackage) { '.exe' } else { '' }
-$binary = Join-Path $root "target/$Target/$Profile/ulanzi-dock-vibeware$extension"
-Copy-Item -LiteralPath $binary -Destination $package
 if ($isWindowsPackage) {
-    Copy-Item -LiteralPath (Join-Path $root "target/$Target/$Profile/ulanzi-dock-launcher.exe") -Destination $package
+    if (-not $IsWindows) { throw 'Windows installer packaging requires Windows.' }
+    # Public CI may stage unsigned candidates; local packages always require Certum.
+    $unsignedCiCandidate = $env:GITHUB_ACTIONS -eq 'true' -and -not $CertificateThumbprint -and -not $SignerPath
+    if (-not $unsignedCiCandidate -and $CertificateThumbprint -notmatch '\A[0-9a-fA-F]{40}\z') {
+        throw 'Provide the official Certum thumbprint with -CertificateThumbprint or WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT.'
+    }
+    $wix = (Get-Command $WixPath -CommandType Application -ErrorAction Stop).Source
+    $officialSigner = Join-Path $root 'scripts/packaging/Sign-WindowsReleaseFiles.ps1'
+    $signer = if ($SignerPath) { (Resolve-Path -LiteralPath $SignerPath).Path } else { $officialSigner }
+    if ($WixUiExtensionPath) { $WixUiExtensionPath = (Resolve-Path -LiteralPath $WixUiExtensionPath).Path }
 }
-Copy-Item -LiteralPath (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') -Destination $package
-Copy-Item -LiteralPath (Join-Path $root 'docs/ARTWORK.md'), (Join-Path $root 'docs/THIRD-PARTY.md'), (Join-Path $root 'docs/RELEASING.md'), (Join-Path $root 'docs/INSTALLATION.md'), (Join-Path $root 'docs/PLATFORMS.md'), (Join-Path $root 'docs/README.md'), (Join-Path $root 'docs/BRANDING.md'), (Join-Path $root 'docs/DEVELOPMENT.md'), (Join-Path $root 'docs/ulanzi-dock-vibeware-guide-v2.pdf'), (Join-Path $root 'docs/obs-creator-quick-start.pdf') -Destination "$package/docs"
-Copy-Item -LiteralPath (Join-Path $root 'docs/design') -Destination "$package/docs" -Recurse
-Copy-Item -LiteralPath (Join-Path $root 'presets') -Destination $package -Recurse
-Copy-Item -LiteralPath (Join-Path $root 'docs/photos'), (Join-Path $root 'docs/screenshots') -Destination "$package/docs" -Recurse
-New-Item -ItemType Directory -Path "$package/assets/banners" | Out-Null
-Copy-Item -LiteralPath (Join-Path $root 'assets/banners/ulanzi-dock-light.png') -Destination "$package/assets/banners"
-Copy-Item -Path (Join-Path $root 'docs/licenses/*') -Destination "$package/docs/licenses"
-Copy-Item -LiteralPath (Join-Path $root 'assets/fonts/bitstream-vera-license.txt') -Destination "$package/assets/fonts"
+function Invoke-PackageSigner([string[]]$Files) {
+    if ($unsignedCiCandidate) {
+        Write-Output 'Staging unsigned Windows candidate in public CI.'
+    } elseif ($SignerPath) {
+        & $signer -Path $Files
+        & $officialSigner -Path $Files -ExpectedThumbprint $CertificateThumbprint -VerifyOnly
+    } else {
+        & $officialSigner -Path $Files -ExpectedThumbprint $CertificateThumbprint
+    }
+}
+function Get-Channel([string]$suffix) {
+    $parts = [regex]::Match($suffix, '^(.*?)(?:\.([0-9]+))?$')
+    [pscustomobject]@{
+        Name = if ($parts.Groups[1].Value) { $parts.Groups[1].Value } else { 'stable' }
+        Revision = if ($parts.Groups[2].Success) { [bigint]$parts.Groups[2].Value } else { [bigint]0 }
+    }
+}
 
-& python (Join-Path $PSScriptRoot 'tools.py') notices --mode cargo --target $Target --output (Join-Path $package 'third-party-notices')
-if ($LASTEXITCODE -ne 0) { throw 'Dependency notice collection failed.' }
-
-# Keep Unix executable permissions by using tar rather than a Windows-style ZIP.
+$archiveRoot = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory, $root) } else { Join-Path $root 'artifacts' }
+$tagPattern = 'v(?<version>[0-9]+\.[0-9]+\.[0-9]+)(?:-(?<channel>[0-9A-Za-z.-]+))?'
+$tagParts = [regex]::Match($Tag, "^$tagPattern$")
+$version = [version]$tagParts.Groups['version'].Value
+$channel = Get-Channel $tagParts.Groups['channel'].Value
+$stem = "ulanzi-dock-vibeware-$Tag-$Label"
 $suffix = if ($isWindowsPackage) { 'zip' } else { 'tar.gz' }
-$name = "ulanzi-dock-vibeware-$Tag-$Label.$suffix"
-$archive = Join-Path $archiveRoot $name
-if (Test-Path -LiteralPath $archive) { throw "Refusing to overwrite an existing archive: $archive" }
-if ($isWindowsPackage) {
-    Compress-Archive -Path "$package/*" -DestinationPath $archive
-} else {
-    & tar -czf $archive -C $package .
-    if ($LASTEXITCODE -ne 0) { throw 'Archive creation failed.' }
+$outputs = @("$stem.$suffix")
+if ($isWindowsPackage) { $outputs += "$stem.msi" }
+$outputDirectory = New-Item -ItemType Directory -Path $archiveRoot -Force
+if ($outputDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked artifacts directory: $archiveRoot" }
+
+$lockPath = Join-Path $archiveRoot ".package-$Label.lock"
+$existingLock = Get-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
+if ($existingLock -and ($existingLock.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw "Linked package lock: $lockPath"
 }
-$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $name" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
-Write-Host "Package ready: $archive"
+$lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+$work = $null
+try {
+    foreach ($name in $outputs) {
+        foreach ($file in $name, "$name.sha256") {
+            if (Test-Path -LiteralPath (Join-Path $archiveRoot $file)) { throw "Output already exists: $file" }
+        }
+    }
+    $formats = if ($isWindowsPackage) { 'zip|msi' } else { 'tar\.gz' }
+    $packagePattern = "^ulanzi-dock-vibeware-$tagPattern-$Label\.(?:$formats)$"
+    $superseded = @(
+        foreach ($file in Get-ChildItem -LiteralPath $archiveRoot -File) {
+            $parts = [regex]::Match($file.Name, $packagePattern)
+            if (!$parts.Success -or $file.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { continue }
+            $previousChannel = Get-Channel $parts.Groups['channel'].Value
+            if ($previousChannel.Name -ine $channel.Name) { continue }
+            $previousVersion = $null
+            if (![version]::TryParse($parts.Groups['version'].Value, [ref]$previousVersion)) { continue }
+            if ($previousVersion -gt $version -or ($previousVersion -eq $version -and $previousChannel.Revision -gt $channel.Revision)) {
+                throw "Newer $($channel.Name) package already exists: $($file.Name)"
+            }
+            $file
+        }
+    )
+
+    $work = New-Item -ItemType Directory -Path (Join-Path $archiveRoot ".package-$([Guid]::NewGuid().ToString('N'))")
+    $package = Join-Path $work.FullName 'archive'
+    $archive = Join-Path $work.FullName "$stem.$suffix"
+    New-Item -ItemType Directory -Path "$package/docs/licenses", "$package/assets/fonts", "$package/assets/banners" -Force | Out-Null
+    $binaryName = if ($isWindowsPackage) { 'ulanzi-dock-vibeware.exe' } else { 'ulanzi-dock-vibeware' }
+    Copy-Item -LiteralPath (Join-Path $targetRoot "$Target/$Profile/$binaryName") -Destination $package
+    if ($isWindowsPackage) {
+        Copy-Item -LiteralPath (Join-Path $targetRoot "$Target/$Profile/ulanzi-dock-launcher.exe") -Destination $package
+        Invoke-PackageSigner @("$package/ulanzi-dock-vibeware.exe", "$package/ulanzi-dock-launcher.exe")
+    }
+    Copy-Item -LiteralPath (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') -Destination $package
+    $docs = 'ARTWORK.md', 'THIRD-PARTY.md', 'RELEASING.md', 'INSTALLATION.md', 'PLATFORMS.md', 'README.md', 'BRANDING.md', 'DEVELOPMENT.md', 'ulanzi-dock-vibeware-guide-v2.pdf', 'obs-creator-quick-start.pdf'
+    Copy-Item -LiteralPath ($docs | ForEach-Object { Join-Path $root "docs/$_" }) -Destination "$package/docs"
+    Copy-Item -LiteralPath (Join-Path $root 'docs/design'), (Join-Path $root 'docs/photos'), (Join-Path $root 'docs/screenshots') -Destination "$package/docs" -Recurse
+    Copy-Item -LiteralPath (Join-Path $root 'presets') -Destination $package -Recurse
+    Copy-Item -LiteralPath (Join-Path $root 'assets/banners/ulanzi-dock-light.png') -Destination "$package/assets/banners"
+    Copy-Item -Path (Join-Path $root 'docs/licenses/*') -Destination "$package/docs/licenses"
+    Copy-Item -LiteralPath (Join-Path $root 'assets/fonts/bitstream-vera-license.txt') -Destination "$package/assets/fonts"
+
+    Push-Location -LiteralPath $root
+    try {
+        & python (Join-Path $PSScriptRoot 'tools.py') notices --mode cargo --target $Target --output "$package/third-party-notices"
+        if ($LASTEXITCODE -ne 0) { throw 'Dependency notice collection failed.' }
+    } finally { Pop-Location }
+
+    if ($isWindowsPackage) {
+        Compress-Archive -Path "$package/*" -DestinationPath $archive
+        $payload = Join-Path $work.FullName 'installer'
+        New-Item -ItemType Directory -Path "$payload/notices" -Force | Out-Null
+        Copy-Item -LiteralPath "$package/ulanzi-dock-vibeware.exe", "$package/ulanzi-dock-launcher.exe", "$package/LICENSE" -Destination $payload
+        Copy-Item -LiteralPath "$package/docs/THIRD-PARTY.md", "$package/docs/licenses", "$package/assets/fonts/bitstream-vera-license.txt", "$package/third-party-notices" -Destination "$payload/notices" -Recurse
+        $versionLine = Select-String -LiteralPath (Join-Path $root 'Cargo.toml') -Pattern '^version\s*=\s*"(\d+\.\d+\.\d+)"' | Select-Object -First 1
+        if (-not $versionLine) { throw 'A three-part package version is required in Cargo.toml.' }
+        $source = Join-Path $work.FullName 'installer.wxs'
+        & python (Join-Path $PSScriptRoot 'create-msi.py') $versionLine.Matches[0].Groups[1].Value $payload $source
+        if ($LASTEXITCODE -ne 0) { throw 'MSI authoring failed.' }
+        $msi = Join-Path $work.FullName "$stem.msi"
+        $architecture = $Label.Substring('windows-'.Length)
+        $uiExtension = if ($WixUiExtensionPath) { $WixUiExtensionPath } else { 'WixToolset.UI.wixext/5.0.2' }
+        Push-Location -LiteralPath $work.FullName
+        try {
+            if (-not $WixUiExtensionPath) {
+                & $wix extension add $uiExtension
+                if ($LASTEXITCODE -ne 0) { throw 'WiX UI extension setup failed.' }
+            }
+            & $wix build $source -arch $architecture -ext $uiExtension -pdbtype none -o $msi
+            if ($LASTEXITCODE -ne 0) { throw 'Windows Installer compilation failed.' }
+        } finally { Pop-Location }
+        if ($ItalianTransformScript) {
+            if (-not $WixUiExtensionPath) { throw 'The Italian transform requires -WixUiExtensionPath.' }
+            & $ItalianTransformScript -MsiPath $msi -WixUiExtensionPath $WixUiExtensionPath -WorkDirectory $work.FullName
+        }
+        Invoke-PackageSigner @($msi)
+    } else {
+        # tar preserves the executable permission on Linux.
+        & tar -czf $archive -C $package .
+        if ($LASTEXITCODE -ne 0) { throw 'Archive creation failed.' }
+    }
+
+    foreach ($name in $outputs) {
+        $file = Join-Path $work.FullName $name
+        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $name" | Set-Content -LiteralPath "$file.sha256" -Encoding ascii
+    }
+    $published = [Collections.Generic.List[string]]::new()
+    try {
+        foreach ($name in $outputs) {
+            foreach ($file in $name, "$name.sha256") {
+                $destination = Join-Path $archiveRoot $file
+                [IO.File]::Move((Join-Path $work.FullName $file), $destination)
+                $published.Add($destination)
+            }
+        }
+    } catch {
+        foreach ($path in $published) { [IO.File]::Delete($path) }
+        throw
+    }
+    foreach ($file in $superseded) {
+        Remove-Item -LiteralPath $file.FullName -Force
+        $checksum = Get-Item -LiteralPath "$($file.FullName).sha256" -Force -ErrorAction SilentlyContinue
+        if ($checksum -and !$checksum.PSIsContainer -and !$checksum.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+            Remove-Item -LiteralPath $checksum.FullName -Force
+        }
+    }
+    foreach ($name in $outputs) { Write-Host "Package ready: $(Join-Path $archiveRoot $name)" }
+} finally {
+    try {
+        if ($work) {
+            $resolved = Get-Item -LiteralPath $work.FullName -Force
+            $insideArtifacts = $resolved.FullName.StartsWith($archiveRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
+            if ($insideArtifacts -and -not ($resolved.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                Remove-Item -LiteralPath $resolved.FullName -Recurse -Force
+            }
+        }
+    } finally {
+        $lock.Dispose()
+    }
+}
