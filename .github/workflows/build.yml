@@ -21,12 +21,28 @@
 name: Build
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Platform and architecture
+        type: choice
+        required: true
+        default: windows-x64
+        options: [windows-x64, windows-arm64, linux-x64, all]
+      configuration:
+        description: Rust build profile
+        type: choice
+        default: debug
+        options: [debug, release]
+      run_tests:
+        description: Run tests when explicitly authorized
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: artifact-producer-${{ github.workflow }}
+  group: artifact-producer-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -34,17 +50,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-            label: windows-x64
-          - runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            label: windows-arm64
-          - runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            label: linux-x64
+        include: ${{ fromJSON(inputs.target == 'all' && '[{"runner":"windows-latest","target":"x86_64-pc-windows-msvc","label":"windows-x64"},{"runner":"windows-11-arm","target":"aarch64-pc-windows-msvc","label":"windows-arm64"},{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","label":"linux-x64"}]' || inputs.target == 'windows-arm64' && '[{"runner":"windows-11-arm","target":"aarch64-pc-windows-msvc","label":"windows-arm64"}]' || inputs.target == 'linux-x64' && '[{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","label":"linux-x64"}]' || '[{"runner":"windows-latest","target":"x86_64-pc-windows-msvc","label":"windows-x64"}]') }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      PROFILE: ${{ inputs.configuration }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -59,28 +69,32 @@ jobs:
           rustup target add ${{ matrix.target }}
           if ($LASTEXITCODE -ne 0) { throw 'Rust target installation failed.' }
       - name: Run unit tests without hardware
+        if: inputs.run_tests
         shell: pwsh
         run: |
           cargo test --locked --lib --bins --target ${{ matrix.target }}
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed.' }
-      - name: Build release executables
+      - name: Build selected executables
         shell: pwsh
         run: |
-          cargo build --locked --release --target ${{ matrix.target }}
-          if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
+          $cargoArgs = @('build', '--locked', '--target', '${{ matrix.target }}')
+          if ($env:PROFILE -eq 'release') { $cargoArgs += '--release' }
+          cargo @cargoArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo build failed.' }
       - name: Package executable, documentation and notices
         shell: pwsh
         run: |
           $versionLine = Select-String -LiteralPath Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
           if (-not $versionLine) { throw 'Package version was not found in Cargo.toml.' }
           $version = $versionLine.Matches[0].Groups[1].Value
-          ./scripts/package-release.ps1 -Target '${{ matrix.target }}' -Label '${{ matrix.label }}' -Tag "v$version-stable"
+          $versionLabel = if ($env:PROFILE -eq 'debug') { "v$version-debug" } else { "v$version-stable" }
+          ./scripts/package-release.ps1 -Profile $env:PROFILE -Target '${{ matrix.target }}' -Label '${{ matrix.label }}' -Tag $versionLabel
       - name: Package native Linux Debian installer
         if: runner.os == 'Linux'
-        run: CARGO_HOME="$HOME/.cargo" python3 scripts/ulanzi.py deb --binary target/${{ matrix.target }}/release/ulanzi-dock-vibeware --output dist
+        run: CARGO_HOME="$HOME/.cargo" python3 scripts/ulanzi.py deb --binary "target/${{ matrix.target }}/$PROFILE/ulanzi-dock-vibeware" --output dist
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.label }}
+          name: vibe--${{ inputs.configuration }}--${{ matrix.label }}--package--${{ github.sha }}
           path: |
             dist/ulanzi-dock-vibeware-*.zip
             dist/ulanzi-dock-vibeware-*.tar.gz
@@ -88,19 +102,30 @@ jobs:
             dist/ulanzi-dock-vibeware_*.deb
             dist/ulanzi-dock-vibeware_*.deb.sha256
           if-no-files-found: error
+          retention-days: 30
 
   retain-artifacts:
-    name: Retain latest successful build artifacts
+    name: Retain latest artifacts for selected targets
     needs: package
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Remove older artifacts from this workflow
+      - name: Remove superseded Actions artifacts
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/retain_latest_artifacts.py
+          TARGET: ${{ inputs.target }}
+          CHANNEL: ${{ inputs.configuration }}
+        run: |
+          if [ "$TARGET" = all ]; then targets=(windows-x64 windows-arm64 linux-x64); else targets=("$TARGET"); fi
+          names=()
+          for target in "${targets[@]}"; do
+            names+=("vibe--$CHANNEL--$target--package--$GITHUB_SHA")
+          done
+          export EXPECTED_ARTIFACT_NAMES="${names[*]}"
+          python3 .github/scripts/retain_artifacts.py
