@@ -45,7 +45,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: manual-release
+  group: artifact-producer-${{ github.workflow }}
   cancel-in-progress: false
 
 env:
@@ -185,3 +185,19 @@ jobs:
           $cliArgs += 'dist/SHA256SUMS.txt'
           gh @cliArgs
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed.' }
+
+  retain-artifacts:
+    name: Retain latest successful build artifacts
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Remove older artifacts from this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/retain_latest_artifacts.py
