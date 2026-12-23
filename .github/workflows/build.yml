@@ -25,6 +25,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: artifact-producer-${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   package:
     strategy:
@@ -84,3 +88,19 @@ jobs:
             dist/ulanzi-dock-vibeware_*.deb
             dist/ulanzi-dock-vibeware_*.deb.sha256
           if-no-files-found: error
+
+  retain-artifacts:
+    name: Retain latest successful build artifacts
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Remove older artifacts from this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/retain_latest_artifacts.py
