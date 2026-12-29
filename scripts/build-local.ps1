@@ -73,7 +73,7 @@ function Assert-WorkspacePath([string] $path) {
     return $full
 }
 
-$temporaryParent = Assert-WorkspacePath (Join-Path $project 'tmp')
+$temporaryParent = Assert-WorkspacePath (Join-Path $project 'artifacts/tmp')
 $artifactDir = Assert-WorkspacePath (Join-Path $project 'artifacts')
 $buildDir = Assert-WorkspacePath (Join-Path $temporaryParent 'local-build')
 $pendingReplacement = Assert-WorkspacePath (Join-Path $artifactDir 'local-build.pending')

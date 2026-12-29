@@ -348,7 +348,7 @@ if ($StoreConfig -and !$SignStoreTestPackage -and ($parsedVersion.Major -lt 1 -o
 }
 
 $configurationSuffix = if ($Configuration -eq 'Debug') { '-debug' } else { '' }
-$temporaryParent = Assert-WorkspacePath (Join-Path $root 'tmp')
+$temporaryParent = Assert-WorkspacePath (Join-Path $root 'artifacts/tmp')
 $artifacts = Assert-WorkspacePath (Join-Path $root 'artifacts')
 $stage = Assert-WorkspacePath (Join-Path $temporaryParent "msix-$Architecture$configurationSuffix")
 $buildDir = Assert-WorkspacePath (Join-Path $temporaryParent "msix-build-$([Guid]::NewGuid().ToString('N'))")

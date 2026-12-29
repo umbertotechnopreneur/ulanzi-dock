@@ -19,7 +19,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / 'scripts'
-CACHE = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache')) / 'ulanzideck'
+CACHE = ROOT / 'artifacts' / 'build'
 COMMANDS = {
     'preflight': 'Check prerequisites and show what is missing',
     'setup': 'Stage locked Linux dependencies for a first-import scan',
@@ -54,7 +54,7 @@ def build_env():
     env['RUSTUP_AUTO_INSTALL'] = '0'
     env.setdefault('CARGO_BUILD_JOBS', str(min(4, os.cpu_count() or 1)))
     env.setdefault('CARGO_TARGET_DIR', str(CACHE / 'target'))
-    env.setdefault('TMPDIR', str(CACHE / 'tmp'))
+    env['TMPDIR'] = str(ROOT / 'artifacts' / 'tmp')
     for key in ('CARGO_TARGET_DIR', 'TMPDIR'):
         Path(env[key]).mkdir(parents=True, exist_ok=True)
     return env

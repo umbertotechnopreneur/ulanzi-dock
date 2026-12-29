@@ -72,6 +72,20 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 or newer is required.' }
+
+# Each invocation owns a new directory. Never clean a caller's temporary folder.
+$launcherArtifacts = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot '../artifacts'))
+if ($launcherArtifacts.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked artifacts directory.' }
+$launcherScratchRoot = [IO.Directory]::CreateDirectory((Join-Path $launcherArtifacts.FullName 'tmp'))
+if ($launcherScratchRoot.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked scratch directory.' }
+$launcherRunPath = Join-Path $launcherScratchRoot.FullName ([guid]::NewGuid().ToString('N'))
+$launcherRunDirectory = New-Item -Path $launcherRunPath -ItemType Directory -ErrorAction Stop
+$originalTempPaths = @{ TMP = $env:TMP; TEMP = $env:TEMP; TMPDIR = $env:TMPDIR }
+try {
+    foreach ($variableName in $originalTempPaths.Keys) {
+        [Environment]::SetEnvironmentVariable($variableName, $launcherRunPath, 'Process')
+    }
+
 $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $allowed = @{
     preflight = @()
@@ -146,3 +160,13 @@ if ($PSBoundParameters.Count -gt 0) {
 $python = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
 & $python (Join-Path $PSScriptRoot 'ulanzi.py')
 if ($LASTEXITCODE -ne 0) { throw "The console failed (exit code $LASTEXITCODE)." }
+} finally {
+    foreach ($variableName in $originalTempPaths.Keys) {
+        [Environment]::SetEnvironmentVariable($variableName, $originalTempPaths[$variableName], 'Process')
+    }
+    $launcherRunDirectory.Refresh()
+    if ($launcherRunDirectory.Exists -and $launcherRunDirectory.Parent.FullName -eq $launcherScratchRoot.FullName -and
+        $launcherRunDirectory.FullName -eq $launcherRunPath -and !($launcherRunDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Remove-Item -LiteralPath $launcherRunPath -Recurse -Force -ErrorAction Continue
+    }
+}
