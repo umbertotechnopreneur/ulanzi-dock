@@ -56,7 +56,7 @@ Keep your Linux profile in a folder you control. Use regular files for the setti
 
 Open the Debian desktop launcher to open settings and start or reuse the controller service. It can start with a new profile without a terminal. Turn on **Start at sign-in** in Settings or run `ulanzideck startup --enable`. Disabling this option leaves a running controller active. Use `configure` to open settings on its own, or `about --gui` to open About. Theme, brightness and enabled pages update while the controller runs. Restart after changing app mappings or shortcuts.
 
-The Linux build targets Ubuntu 24.04. It needs compatible system libraries and USB/HID permission. The [build workflow](../../../.github/workflows/ci-ulanzideck.yml) lists development packages.
+The Linux build targets Ubuntu 24.04. It needs compatible system libraries and USB/HID permission. See [development setup](DEVELOPMENT.md#build-on-linux) for the build dependencies.
 
 On Wayland, the first keyboard shortcut opens the desktop's keyboard permission dialog. Allow keyboard access, return to the app you want to use and press the dock button again. If the session closes, a later press can open a new permission dialog. On X11, shortcuts use a persistent X11 input connection.
 

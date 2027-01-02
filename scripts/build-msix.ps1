@@ -304,27 +304,23 @@ $cargo = Get-Command cargo -ErrorAction Stop
 $targetTriple = if ($Architecture -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
 $makeAppx = Get-WindowsSdkTool 'makeappx.exe'
 $signTool = if (!$StoreConfig -or $SignStoreTestPackage) { Get-WindowsSdkTool 'signtool.exe' }
-$signLocalExecutables = $env:GITHUB_ACTIONS -ne 'true' -or !$StoreConfig -or $SignStoreTestPackage
-$certificate = $null
-if ($signLocalExecutables) {
-    if ($CertificateThumbprint -notmatch '\A[0-9a-fA-F]{40}\z') {
-        throw 'Provide the official Certum thumbprint with -CertificateThumbprint or WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT.'
+if ($CertificateThumbprint -notmatch '\A[0-9a-fA-F]{40}\z') {
+    throw 'Provide the official Certum thumbprint with -CertificateThumbprint or WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT.'
+}
+$certificate = Get-Item -LiteralPath "Cert:/CurrentUser/My/$CertificateThumbprint" -ErrorAction SilentlyContinue
+if (-not $certificate -or -not $certificate.HasPrivateKey -or
+    $certificate.Issuer -notmatch 'Certum' -or $certificate.Subject -notmatch 'Open Source Developer Umberto Giacobbi' -or
+    (Get-Date) -lt $certificate.NotBefore -or (Get-Date) -gt $certificate.NotAfter) {
+    throw 'Connect SimplySign with the valid official personal Certum certificate.'
+}
+if ($StoreConfig -and $SignStoreTestPackage -and $PublisherSubject -cne $certificate.Subject) {
+    throw 'The official certificate subject does not match the Store publisher. The Store identity was preserved.'
+}
+if (-not $StoreConfig) {
+    if ($PublisherSubject -and $PublisherSubject -cne $certificate.Subject) {
+        throw 'The requested package publisher does not match the official Certum certificate.'
     }
-    $certificate = Get-Item -LiteralPath "Cert:/CurrentUser/My/$CertificateThumbprint" -ErrorAction SilentlyContinue
-    if (-not $certificate -or -not $certificate.HasPrivateKey -or
-        $certificate.Issuer -notmatch 'Certum' -or $certificate.Subject -notmatch 'Open Source Developer Umberto Giacobbi' -or
-        (Get-Date) -lt $certificate.NotBefore -or (Get-Date) -gt $certificate.NotAfter) {
-        throw 'Connect SimplySign with the valid official personal Certum certificate.'
-    }
-    if ($StoreConfig -and $SignStoreTestPackage -and $PublisherSubject -cne $certificate.Subject) {
-        throw 'The official certificate subject does not match the Store publisher. The Store identity was preserved.'
-    }
-    if (-not $StoreConfig) {
-        if ($PublisherSubject -and $PublisherSubject -cne $certificate.Subject) {
-            throw 'The requested package publisher does not match the official Certum certificate.'
-        }
-        $PublisherSubject = $certificate.Subject
-    }
+    $PublisherSubject = $certificate.Subject
 }
 $cargoToml = Join-Path $root 'Cargo.toml'
 $versionMatch = Select-String -LiteralPath $cargoToml -Pattern '^version\s*=\s*"(?<version>[0-9]+\.[0-9]+\.[0-9]+)"' | Select-Object -First 1
@@ -405,16 +401,14 @@ try {
 
     $buildOutput = Join-Path $buildDir "$targetTriple/$($Configuration.ToLowerInvariant())"
     $seedOutput = Join-Path $buildDir "$hostTriple/$($Configuration.ToLowerInvariant())"
-    if ($signLocalExecutables) {
-        $builtExecutables = @(
-            foreach ($directory in @($buildOutput, $seedOutput) | Select-Object -Unique) {
-                foreach ($binary in 'ulanzi-dock-vibeware.exe', 'ulanzi-dock-launcher.exe') {
-                    Join-Path $directory $binary
-                }
+    $builtExecutables = @(
+        foreach ($directory in @($buildOutput, $seedOutput) | Select-Object -Unique) {
+            foreach ($binary in 'ulanzi-dock-vibeware.exe', 'ulanzi-dock-launcher.exe') {
+                Join-Path $directory $binary
             }
-        )
-        & (Join-Path $PSScriptRoot 'packaging/Sign-WindowsReleaseFiles.ps1') -Path $builtExecutables -ExpectedThumbprint $CertificateThumbprint
-    }
+        }
+    )
+    & (Join-Path $PSScriptRoot 'packaging/Sign-WindowsReleaseFiles.ps1') -Path $builtExecutables -ExpectedThumbprint $CertificateThumbprint
     foreach ($binary in 'ulanzi-dock-vibeware.exe', 'ulanzi-dock-launcher.exe') {
         $source = Join-Path $buildOutput $binary
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {

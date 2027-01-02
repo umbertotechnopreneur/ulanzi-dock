@@ -62,8 +62,10 @@ output is unsigned until that signing step completes.
 
 ## Build on Linux
 
-Prepare Rust 1.90 or newer, a C compiler, C library headers, `pkg-config` and
-the native development libraries listed in the [build workflow](../../../.github/workflows/ci-ulanzideck.yml).
+Prepare Rust 1.90 or newer, a C compiler, C library headers and `pkg-config`.
+On Ubuntu, the native development packages are `libudev-dev`, `libxdo-dev`,
+`libxkbcommon-dev`, `libfontconfig1-dev`, `libwayland-dev`, `libx11-xcb-dev`,
+`libxcursor-dev`, and `libxkbcommon-x11-dev`.
 Use `dpkg-dev` for Debian packaging and Pillow and ReportLab for artwork tools.
 
 If you need fresh Cargo dependencies, stage the locked dependencies for your

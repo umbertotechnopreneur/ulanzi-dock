@@ -21,7 +21,6 @@ VBWR E -->
 
 # UlanziDeck
 
-[![UlanziDeck CI](https://github.com/umbertotechnopreneur/ulanzi-dock/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/umbertotechnopreneur/ulanzi-dock/actions/workflows/build.yml)
 ![Platform: Windows and Linux](https://img.shields.io/badge/platform-Windows_%C2%B7_Linux-0078D4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2EA44F)](LICENSE)
 

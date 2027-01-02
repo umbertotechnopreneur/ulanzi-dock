@@ -84,9 +84,7 @@ if ($Target -notin $targets[$Label]) { throw "Target $Target does not match plat
 $isWindowsPackage = $Label.StartsWith('windows-')
 if ($isWindowsPackage) {
     if (-not $IsWindows) { throw 'Windows installer packaging requires Windows.' }
-    # Public CI may stage unsigned candidates; local packages always require Certum.
-    $unsignedCiCandidate = $env:GITHUB_ACTIONS -eq 'true' -and -not $CertificateThumbprint -and -not $SignerPath
-    if (-not $unsignedCiCandidate -and $CertificateThumbprint -notmatch '\A[0-9a-fA-F]{40}\z') {
+    if ($CertificateThumbprint -notmatch '\A[0-9a-fA-F]{40}\z') {
         throw 'Provide the official Certum thumbprint with -CertificateThumbprint or WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT.'
     }
     $wix = (Get-Command $WixPath -CommandType Application -ErrorAction Stop).Source
@@ -95,9 +93,7 @@ if ($isWindowsPackage) {
     if ($WixUiExtensionPath) { $WixUiExtensionPath = (Resolve-Path -LiteralPath $WixUiExtensionPath).Path }
 }
 function Invoke-PackageSigner([string[]]$Files) {
-    if ($unsignedCiCandidate) {
-        Write-Output 'Staging unsigned Windows candidate in public CI.'
-    } elseif ($SignerPath) {
+    if ($SignerPath) {
         & $signer -Path $Files
         & $officialSigner -Path $Files -ExpectedThumbprint $CertificateThumbprint -VerifyOnly
     } else {

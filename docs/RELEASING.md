@@ -10,7 +10,7 @@ This guide is for preparing downloads. For everyday use, start with [installatio
 | Platform | Download |
 | --- | --- |
 | Windows x64 and ARM64 | Portable ZIP and per-user MSI, both with the controller and Windows sign-in launcher. |
-| Linux x64 | tar.gz and a Debian `.deb` installer, built on Ubuntu 24.04 in CI. |
+| Linux x64 | tar.gz and a Debian `.deb` installer, built on an authorized Ubuntu 24.04 machine. |
 
 See [platform coverage](PLATFORMS.md) for features and runtime limits.
 
@@ -24,7 +24,7 @@ Build the current source for the intended target first. The packaging script rea
 pwsh -NoProfile -File scripts/ulanzi.ps1 -Command package -Target x86_64-pc-windows-msvc -Label windows-x64 -Tag v0.4.0-stable
 ```
 
-Use the intended version and matching platform. Packages go in `artifacts/`, with one SHA-256 checksum per file. A successful package run removes superseded files for the same platform, architecture and channel after all replacements are ready. An unqualified tag and a `stable` tag share a channel. Labels such as `beta.1` and `beta.2` share the `beta` channel. Windows packaging uses WiX 5.0.2 and signs local executables and the MSI with Umberto Giacobbi's official personal Certum certificate. Supply its thumbprint using `-CertificateThumbprint` or `WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT` and connect SimplySign. Store identity remains separate. Public CI may stage unsigned candidates. Unix archives use tar.gz to keep executable permissions.
+Use the intended version and matching platform. Packages go in `artifacts/`, with one SHA-256 checksum per file. A successful package run removes superseded files for the same platform, architecture and channel after all replacements are ready. An unqualified tag and a `stable` tag share a channel. Labels such as `beta.1` and `beta.2` share the `beta` channel. Windows packaging uses WiX 5.0.2 and signs local executables and the MSI with Umberto Giacobbi's official personal Certum certificate. Supply its thumbprint using `-CertificateThumbprint` or `WINDOWS_RELEASE_CERTIFICATE_THUMBPRINT` and connect SimplySign. Store identity remains separate. Unix archives use tar.gz to keep executable permissions.
 
 ## Make a Debian package
 
@@ -51,9 +51,8 @@ Install `dpkg-dev` before packaging. The package carries
 the controller, configurator launcher, original icon, project license, artwork
 credits, font licenses and locked dependency notices. Shared-library dependencies
 come from `dpkg-shlibdeps`; dynamically loaded desktop libraries are listed too.
-A local package targets the libraries on its build host. Building on Ubuntu 26.04
-does not establish Ubuntu 24.04 compatibility. CI uses the Ubuntu 24.04 baseline.
-The command also accepts native ARM64 hosts, but the CI Debian artifact is x64.
+A local package targets the libraries on its build host. Use Ubuntu 24.04 for
+the x64 distribution baseline. The command also accepts native ARM64 hosts.
 ARM64 Linux and other dock models remain unverified.
 
 Install the requested package with APT:
@@ -88,28 +87,21 @@ including panic backtraces. Each launch gets its own private log file.
 The configurator edits settings without opening the dock; `ulanzideck run`
 starts the controller, waits for the D200H and reconnects after USB errors.
 
-Build CI adds the `.deb` and checksum to its Linux artifact. The manual Release
-workflow includes them alongside the three platform archives. No release is
-published merely by creating a local package or running Build CI.
-
 ## Publish only when requested
 
 Publishing needs my explicit request. Source changes follow their normal review process. Documentation-only delivery follows `AGENTS.md`.
 
-Public versions increase by minor number. Update `Cargo.toml` and its matching entry in `Cargo.lock`. The manual Release workflow checks the next version and uses `ulanzideck/v<version>-stable` unless given an explicit matching tag.
+Public versions increase by minor number. Update `Cargo.toml` and its matching
+entry in `Cargo.lock`. Use a `v<version>-stable` tag pointing to the source
+commit on `main`.
 
-Run **Build** manually and select a single target or explicitly choose `all`.
-Debug is the default. Enable `run_tests` only after owner authorization.
-For an authorized full release, run **Release** from `main` with
-`create_release=true` and `draft=true`. Review the three platform archives, the
-Debian package and their checksums before publishing the draft.
-
-Actions removes an older matching package only once all current packages
-for the requested targets are available. Published release assets remain separate.
+Build, sign and package only the approved targets on the authorized local
+machines. Run approved tests locally. Upload the finished packages and their
+checksums to a GitHub draft with the approved notes, then verify the attachments
+before publishing. Keep the current published release and remove superseded
+releases after the owner approves their removal and the new downloads are available.
 
 See [platform coverage](PLATFORMS.md) for supported features and device limitations.
-
-The workflow runs hardware-free unit tests only with explicit owner authorization.
 
 ## WinGet
 
