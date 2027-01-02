@@ -153,6 +153,8 @@ component VibeWareLink inherits Rectangle {
 // Bound the image to its allocated box instead of exposing its native pixel
 // dimensions as layout constraints inside the scrollable dialogs.
 component ProductWordmark inherits Rectangle {
+    accessible-role: image;
+    accessible-label: "UlanziDeck";
     min-width: 0px;
     preferred-width: 0px;
     horizontal-stretch: 1;
@@ -168,13 +170,13 @@ component ProductWordmark inherits Rectangle {
     }
 }
 
-// Centered product information with a fixed footer for external links.
+// Keep the About controls reachable while the information and links scroll.
 export component AboutDialog inherits Window {
     init => { WidgetPalette.color-scheme = ColorScheme.light; }
     title: "About UlanziDeck";
     preferred-width: 640px;
     preferred-height: body.preferred-height + footer.preferred-height;
-    min-width: max(500px, link-row.preferred-width + 36px);
+    min-width: 400px;
     min-height: 360px;
     background: Palette.paper;
     default-font-family: "Consolas";
@@ -183,58 +185,103 @@ export component AboutDialog inherits Window {
     icon: @image-url("../assets/brand/ulanzi-dock-icon.png");
     in property <string> message;
     callback open-link(string);
-    VerticalLayout {
-     spacing: 0px;
-     ScrollView {
-      horizontal-scrollbar-policy: always-off;
-      viewport-width: self.visible-width;
-      body := VerticalLayout {
-        padding: 22px;
-        spacing: 12px;
-        ProductWordmark { }
-        Text { text: "Controller for Ulanzi D200H · v" + root.version; color: Palette.muted; horizontal-alignment: center; }
-        Text { text: "I built UlanziDeck for my D200H: shortcuts, media controls and app pages, right on my desk."; color: Palette.ink; horizontal-alignment: center; wrap: word-wrap; }
-        Text {
-            text: "I provide this software independently and as-is, without warranty. Use it at your own risk.";
-            color: Palette.muted;
-            font-size: 12px;
-            horizontal-alignment: center;
-            wrap: word-wrap;
+    callback dismiss();
+    forward-focus: close-button;
+    FocusScope {
+        focus-on-click: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
         }
-        Text { text: "I'm Umberto Giacobbi · MIT"; color: Palette.ink; horizontal-alignment: center; }
-        Rectangle {
-            min-height: 130px;
-            max-height: 130px;
-            background: Palette.paper;
-            clip: true;
-            AboutSlint { width: parent.width; height: parent.height; }
+        VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            spacing: 0px;
+            ScrollView {
+                horizontal-scrollbar-policy: always-off;
+                viewport-width: self.visible-width;
+                body := VerticalLayout {
+                    padding: 22px;
+                    spacing: 12px;
+                    ProductWordmark { }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        Text { text: "Version"; color: Palette.muted; vertical-alignment: center; }
+                        version-number := TextInput {
+                            text: root.version;
+                            read-only: true;
+                            single-line: true;
+                            accessible-label: "UlanziDeck version";
+                            color: Palette.ink;
+                            vertical-alignment: center;
+                            min-width: 70px;
+                        }
+                        PixelButton {
+                            text: "Copy version";
+                            clicked => {
+                                version-number.focus();
+                                version-number.select-all();
+                                version-number.copy();
+                            }
+                        }
+                    }
+                    Text { text: "I built UlanziDeck to control media, launch shortcuts and switch app pages from my D200H."; color: Palette.ink; horizontal-alignment: center; wrap: word-wrap; }
+                    Text { text: "Umberto Giacobbi · MIT"; color: Palette.ink; horizontal-alignment: center; font-weight: 600; }
+                    Text { text: "I designed the app and used AI to help write the code."; color: Palette.muted; horizontal-alignment: center; wrap: word-wrap; }
+                    Text {
+                        text: "I provide this software independently and as-is, without warranty. Use it at your own risk.";
+                        color: Palette.muted;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    Rectangle {
+                        min-height: 130px;
+                        max-height: 130px;
+                        background: Palette.paper;
+                        clip: true;
+                        AboutSlint { width: parent.width; height: parent.height; }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        VibeWareLink {
+                            accessible-label: "Read the VibeWare manifesto";
+                            clicked => { root.open-link("manifesto"); }
+                        }
+                    }
+                    if root.message != "": Text {
+                        text: root.message;
+                        color: Palette.muted;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 12px;
+                        TextLink { text: "umbertogiacobbi.biz"; icon: @image-url("icons/website.svg"); clicked => { root.open-link("website"); } }
+                        TextLink { text: "Source on GitHub"; icon: @image-url("icons/source.svg"); clicked => { root.open-link("project"); } }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 12px;
+                        TextLink { text: "Terms"; icon: @image-url("icons/terms.svg"); clicked => { root.open-link("terms"); } }
+                        TextLink { text: "Privacy"; icon: @image-url("icons/privacy.svg"); clicked => { root.open-link("privacy"); } }
+                    }
+                }
+            }
+            footer := HorizontalLayout {
+                alignment: center;
+                padding: 12px;
+                close-button := PixelButton {
+                    text: "Close";
+                    clicked => { root.dismiss(); }
+                }
+            }
         }
-      }
-     }
-     footer := VerticalLayout {
-        padding-left: 18px;
-        padding-right: 18px;
-        padding-bottom: 18px;
-        spacing: 8px;
-        HorizontalLayout {
-            alignment: center;
-            VibeWareLink { clicked => { root.open-link("vibeware"); } }
-        }
-        if root.message != "": Text {
-            text: root.message;
-            color: Palette.muted;
-            wrap: word-wrap;
-            horizontal-alignment: center;
-        }
-        link-row := HorizontalLayout {
-            alignment: center;
-            spacing: 12px;
-            TextLink { text: "UmbertoGiacobbi.biz"; icon: @image-url("icons/website.svg"); clicked => { root.open-link("website"); } }
-            TextLink { text: "Source on GitHub"; icon: @image-url("icons/source.svg"); clicked => { root.open-link("project"); } }
-            TextLink { text: "Terms"; icon: @image-url("icons/terms.svg"); clicked => { root.open-link("terms"); } }
-            TextLink { text: "Privacy"; icon: @image-url("icons/privacy.svg"); clicked => { root.open-link("privacy"); } }
-        }
-     }
     }
 }
 

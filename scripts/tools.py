@@ -180,7 +180,7 @@ def main():
     sheets.add_argument("--settings", type=Path, required=True, help="The settings used for the render export")
     sheets.add_argument("--output", type=Path, default=ROOT / "assets/production")
     guide = commands.add_parser("obs-guide", help="Rebuild the OBS preview and printable guide")
-    guide.add_argument("--artwork", type=Path, default=ROOT / "tmp/obs-creator/artwork/dark-abstract/page-9")
+    guide.add_argument("--artwork", type=Path, default=ROOT / "artifacts/tmp/obs-creator/artwork/dark-abstract/page-9")
     licenses = commands.add_parser("notices", help="Copy licenses from already restored Cargo packages")
     licenses.add_argument("--mode", choices=["cargo"], default="cargo")
     licenses.add_argument("--features", help="Cargo feature selection used by the packaged build")
@@ -199,7 +199,7 @@ def main():
         if choice == "2":
             arguments += ["--settings", input("Settings file used for the export: ").strip()]
         elif choice == "3":
-            artwork = input("OBS artwork folder (Enter for tmp/obs-creator/artwork/dark-abstract/page-9): ").strip()
+            artwork = input("OBS artwork folder (Enter for artifacts/tmp/obs-creator/artwork/dark-abstract/page-9): ").strip()
             if artwork:
                 arguments += ["--artwork", artwork]
         elif choice == "4":

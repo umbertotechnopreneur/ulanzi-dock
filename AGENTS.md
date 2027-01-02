@@ -23,12 +23,16 @@ VBWR E -->
 - Use English for source, documentation and Git history. Reply in the owner's preferred language. Keep changes focused and preserve unrelated work.
 - Keep `main` and `dev` as the permanent branches. Use a temporary branch for changes to `dev` and squash it after review. Promote `dev` to `main` through a pull request that preserves ancestry. Remove temporary branches after verifying integration. Preserve work already on either permanent branch.
 - Require a pull request for `main` where GitHub supports it. Use zero required reviewer approvals and retain the owner's administrator bypass. Protect `main` and `dev` from force pushes and deletion. Respect required checks and unresolved conversations. Obtain explicit owner authorization for Git delivery.
-- Start or rerun remote CI/CD only when the owner explicitly requests that run. Use `workflow_dispatch` as the only entry event. Reusable workflows may run as part of an explicitly dispatched workflow. Pushes, pull requests, tags, releases, schedules, and ordinary project scripts must never launch CI/CD.
+- Build, sign, and package releases on the authorized local machines. Run approved tests locally. Use GitHub for source review and publishing finished release assets. Keep GitHub Actions workflows out of this repository.
 - Use the smallest requested build scope. Select the project, platform, architecture, and configuration where applicable. Use Debug for local development by default. All-target builds, release publication, and Store packaging require an explicit request.
-- Run builds and tests only with explicit owner authorization, and report what was actually verified. Safe local policy and syntax inspection may verify configuration changes without building or running workflows.
+- Run builds and tests only with explicit owner authorization, and report what was actually verified. Safe local policy and syntax inspection may verify configuration changes before a build or test is authorized.
 - Keep artifact retention scoped to the relevant channel and target. Preserve the previous successful set until the replacement is complete. Keep package provenance and checksums where applicable. Published release assets require separate authorization to remove.
 - Keep private business notes, credentials, machine paths, logs and generated output out of Git. Keep temporary output in the project's ignored artifacts directory and remove task-owned intermediates when done.
 - Keep open work in `.github/tasks/todo.md`, reusable lessons in `lessons.md`, durable technical decisions in `memory.md`, and the latest completed activity in `done.md`. Keep records concise and link to their source instead of duplicating it.
+- Use one public launcher under `scripts/` for the interactive menu and direct commands. Preserve existing automation and keep support files internal.
+- Use the solution root's ignored `artifacts/` for all generated builds, packages, logs and intermediates. Scope temporary files to `artifacts/tmp/` and clean each run's scratch data on success and failure. Keep project scratch out of AppData, home directories and system temp.
+- Prefer the newest compatible shared tools and package caches. Use WiX 5 for Windows installers. Recreate missing inputs after cleanup from trusted sources, validating downloads and keeping build-only copies under `artifacts/`.
+- Keep only the latest successful development set per product, platform, architecture and required channel. Stage replacements separately and retain the previous set until success. Preserve published assets and unrelated files.
 <!-- vibe-workspace:common:end -->
 
 
@@ -58,7 +62,12 @@ VBWR E -->
 - Themes stays last and offers the twelve themes other than the active one.
 - At brightness 0/100, disable the corresponding minus/plus key and show UNAVAILABLE.
 - Build inactive images with the existing renderer. Do not add separate disabled PNG sets.
+- Sign local Windows executables and installers with Umberto Giacobbi's official personal Certum certificate. Stop when the certificate or SimplySign key is unavailable. Keep Microsoft Store identity and signing separate.
 - With app detection on, use foreground executable names to select pages and disable inactive actions. Do not read window titles or global keyboard input.
 - Page checkboxes save each page's enabled flag without deleting shortcuts. With detection off, enabled pages work without inactive overlays or automatic switching.
 - Inject only configured shortcuts, after a D200H consumer-interface button release. Never capture global keyboard input.
 - Keep the Rust controller portable. Windows x64 and ARM64 are the first distribution targets; report builds and physical checks separately.
+
+## Local build layout
+
+Run `pwsh -NoProfile -File ./scripts/ulanzi.ps1` from this checkout for the menu. Use direct commands for automation.

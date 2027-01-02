@@ -606,7 +606,7 @@ fn bind_about_links(about: &AboutDialog) {
     about.on_open_link(move |target| {
         let url = match target.as_str() {
             "project" => env!("CARGO_PKG_REPOSITORY"),
-            "vibeware" => "https://github.com/umbertotechnopreneur/VibeWare",
+            "manifesto" => "https://umbertogiacobbi.biz/vibeware/manifesto",
             "website" => "https://umbertogiacobbi.biz",
             "terms" => "https://umbertogiacobbi.biz/terms/",
             "privacy" => "https://umbertogiacobbi.biz/privacy/",
@@ -616,7 +616,7 @@ fn bind_about_links(about: &AboutDialog) {
         if let Some(about) = weak.upgrade() {
             about.set_message(match result {
                 Ok(()) => "".into(),
-                Err(error) => format!("Could not open the link: {error:#}").into(),
+                Err(error) => format!("Could not open {url}: {error:#}").into(),
             });
         }
     });
@@ -626,7 +626,7 @@ fn bind_about_links(about: &AboutDialog) {
 fn bind_close_handlers(about: &AboutDialog, window: &MainWindow, mode: Mode) {
     let about_weak = about.as_weak();
     let config_weak = window.as_weak();
-    about.window().on_close_requested(move || {
+    let close_about: Rc<dyn Fn()> = Rc::new(move || {
         if let Some(about) = about_weak.upgrade() {
             placement::remember(about.window(), DialogKind::About);
             let _ = about.hide();
@@ -635,7 +635,7 @@ fn bind_close_handlers(about: &AboutDialog, window: &MainWindow, mode: Mode) {
             if cfg!(target_os = "linux")
                 && config_weak.upgrade().is_some_and(|config| config.window().is_visible())
             {
-                return slint::CloseRequestResponse::HideWindow;
+                return;
             }
             if let Some(config) = config_weak.upgrade() {
                 placement::remember(config.window(), DialogKind::Configuration);
@@ -643,6 +643,11 @@ fn bind_close_handlers(about: &AboutDialog, window: &MainWindow, mode: Mode) {
             }
             let _ = slint::quit_event_loop();
         }
+    });
+    let dismiss_about = Rc::clone(&close_about);
+    about.on_dismiss(move || dismiss_about());
+    about.window().on_close_requested(move || {
+        close_about();
         slint::CloseRequestResponse::HideWindow
     });
 
@@ -793,7 +798,7 @@ where
         .name("ulanzi-controller".into())
         .spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(controller))
-                .unwrap_or_else(|_| Err(anyhow::anyhow!("The controller thread panicked.")));
+                .unwrap_or_else(|_| Err(anyhow::Error::new(crate::error_reporting::ControllerPanic)));
             let _ = slint::invoke_from_event_loop(|| {
                 let _ = slint::quit_event_loop();
             });
@@ -804,7 +809,7 @@ where
     control.stop();
     let result = worker
         .join()
-        .map_err(|_| anyhow::anyhow!("The controller thread panicked."))?;
+        .map_err(|_| anyhow::Error::new(crate::error_reporting::ControllerPanic))?;
     result?;
     ui_result
 }

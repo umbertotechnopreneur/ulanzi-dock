@@ -105,7 +105,7 @@ try {
     Save-Art 'promotional-square-1080x1080' 1080 1080 'hero'
     Save-Art 'banner-titled-1920x1080' 1920 1080 'banner'
     Save-Art 'banner-titled-2400x1200' 2400 1200 'banner'
-    $packageAssets = Join-Path $root 'tmp/msix-x64/Assets'
+    $packageAssets = Join-Path $root 'artifacts/tmp/msix-x64/Assets'
     if (!(Test-Path -LiteralPath $packageAssets)) { throw 'Build the MSIX with -KeepStaging first.' }
     Copy-Item -Path (Join-Path $packageAssets '*.png') -Destination (Join-Path $output 'windows-icons') -Force
     foreach ($name in 'ulanzi-dock-msix-icon.png','ulanzi-dock-msix-icon-compact.png','vibeware-logo.png','ulanzi-deck-logo.png') {

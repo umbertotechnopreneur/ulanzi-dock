@@ -1,3 +1,3 @@
 # Latest completed work
 
-Standardized repository guidance and manual CI inputs. Verified the workflow configuration statically.
+Removed GitHub Actions workflows and documented the local [build and release process](../../docs/RELEASING.md).
