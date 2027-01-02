@@ -28,6 +28,67 @@ VBWR E -->
       <DialogRef Id="ErrorDlg" />
       <DialogRef Id="FilesInUse" />
       <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="OutOfDiskDlg" />
+      <DialogRef Id="OutOfRbDiskDlg" />
+
+      <Dialog Id="VibeWareReady" Width="370" Height="270" Title="[VibeWareWindowTitle]">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="73" Text="VibeWareSetupBanner" />
+        <Control Id="Heading" Type="Text" X="78" Y="17" Width="270" Height="28" Transparent="yes" Text="{\VibeWareInstallerHeading}Install [ProductName]" />
+        <Control Id="Details" Type="Text" X="78" Y="47" Width="270" Height="18" Transparent="yes" Text="A VibeWare application" />
+        <Control Id="Welcome" Type="Text" X="18" Y="100" Width="334" Height="22" Text="{\VibeWareInstallerHeading}Ready to install" />
+        <Control Id="Explanation" Type="Text" X="18" Y="132" Width="334" Height="37" Text="Setup will install [ProductName] for your Windows account." />
+        <Control Id="ProductLink" Type="Hyperlink" X="18" Y="245" Width="177" Height="18" Text="&lt;a href=&quot;[ARPURLINFOABOUT]&quot;&gt;Visit the official [ProductName] page&lt;/a&gt;" />
+        <Control Id="Proceed" Type="PushButton" X="201" Y="240" Width="73" Height="23" Text="Install" Default="yes">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="282" Y="240" Width="73" Height="23" Text="Cancel" Cancel="yes">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="VibeWareMaintenance" Width="370" Height="270" Title="[VibeWareWindowTitle]">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="73" Text="VibeWareSetupBanner" />
+        <Control Id="Heading" Type="Text" X="78" Y="17" Width="270" Height="28" Transparent="yes" Text="{\VibeWareInstallerHeading}Manage [ProductName]" />
+        <Control Id="Details" Type="Text" X="78" Y="47" Width="270" Height="18" Transparent="yes" Text="A VibeWare application" />
+        <Control Id="RepairTitle" Type="Text" X="18" Y="91" Width="225" Height="20" Text="{\VibeWareInstallerHeading}Repair" />
+        <Control Id="RepairHelp" Type="Text" X="18" Y="116" Width="225" Height="30" Text="Restore missing or damaged app files." />
+        <Control Id="Repair" Type="PushButton" X="267" Y="100" Width="88" Height="23" Text="Repair">
+          <Publish Property="WixUI_InstallMode" Value="Repair" Order="1" />
+          <Publish Event="NewDialog" Value="VibeWareConfirmRepair" Order="2" />
+        </Control>
+        <Control Id="RemoveTitle" Type="Text" X="18" Y="164" Width="225" Height="20" Text="{\VibeWareInstallerHeading}Uninstall" />
+        <Control Id="RemoveHelp" Type="Text" X="18" Y="189" Width="225" Height="30" Text="Remove [ProductName] from this PC." />
+        <Control Id="Remove" Type="PushButton" X="267" Y="173" Width="88" Height="23" Text="Uninstall">
+          <Publish Property="WixUI_InstallMode" Value="Remove" Order="1" />
+          <Publish Event="NewDialog" Value="VibeWareConfirmRemove" Order="2" />
+        </Control>
+        <Control Id="ProductLink" Type="Hyperlink" X="18" Y="245" Width="215" Height="18" Text="&lt;a href=&quot;[ARPURLINFOABOUT]&quot;&gt;Visit the official [ProductName] page&lt;/a&gt;" />
+        <Control Id="Cancel" Type="PushButton" X="282" Y="240" Width="73" Height="23" Text="Cancel" Default="yes" Cancel="yes">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <!-- The generator specializes this shared confirmation for each operation. -->
+      <Dialog Id="VibeWareConfirm" Width="370" Height="270" Title="[VibeWareManageTitle]">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="73" Text="VibeWareSetupBanner" />
+        <Control Id="Cancel" Type="PushButton" X="282" Y="240" Width="73" Height="23" Default="yes" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="Heading" Type="Text" X="78" Y="17" Width="270" Height="28" Text="{\VibeWareInstallerHeading}Manage [ProductName]" />
+        <Control Id="Details" Type="Text" X="78" Y="47" Width="270" Height="18" Text="[ProductName]" />
+        <Control Id="Question" Type="Text" X="20" Y="104" Width="410" Height="26" />
+        <Control Id="Explanation" Type="Text" X="20" Y="132" Width="410" Height="38" />
+        <Control Id="Back" Type="PushButton" X="18" Y="220" Width="73" Height="23" Text="Back">
+          <Publish Event="NewDialog" Value="VibeWareMaintenance" />
+        </Control>
+        <Control Id="Confirm" Type="PushButton" X="201" Y="240" Width="73" Height="23" Text="Continue">
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" Order="3" />
+          <Publish Event="SpawnDialog" Value="OutOfRbDiskDlg" Condition='OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND (PROMPTROLLBACKCOST="P" OR NOT PROMPTROLLBACKCOST)' Order="4" />
+          <Publish Event="EndDialog" Value="Return" Condition='OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST="D"' Order="5" />
+          <Publish Event="EnableRollback" Value="False" Condition='OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST="D"' Order="6" />
+          <Publish Event="SpawnDialog" Value="OutOfDiskDlg" Condition='(OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 1) OR (OutOfDiskSpace = 1 AND PROMPTROLLBACKCOST="F")' Order="7" />
+        </Control>
+      </Dialog>
 
       <Dialog Id="VibeWareProgress" Width="370" Height="270" Title="[ProductName] Setup" Modeless="yes">
         <Control Id="Logo" Type="Icon" X="20" Y="24" Width="44" Height="44" Text="VibeWareSetupIcon" />
@@ -86,6 +147,8 @@ VBWR E -->
         <?endif ?>
         <Show Dialog="VibeWareMissingRuntime" Before="CostInitialize"
               Condition='UILevel = 5 AND NOT Installed AND NOT (VibeWareDotNetResult = "0")' />
+        <Show Dialog="VibeWareReady" Before="VibeWareMaintenance" Condition='UILevel = 5 AND NOT Installed AND NOT REMOVE AND NOT REINSTALL AND NOT RESUME AND NOT PATCH' />
+        <Show Dialog="VibeWareMaintenance" Before="VibeWareProgress" Condition='UILevel = 5 AND Installed AND NOT REMOVE AND NOT REINSTALL AND NOT RESUME AND NOT Preselected AND NOT PATCH' />
         <Show Dialog="VibeWareProgress" Before="ExecuteAction" Condition="UILevel = 5" />
       </InstallUISequence>
     </UI>
